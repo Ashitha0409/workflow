@@ -1,0 +1,625 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Security Orchestrator — Pipeline</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet"/>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+
+body{
+  background:#f1f5f9;
+  font-family:'Inter',sans-serif;
+  min-height:100vh;
+  padding:48px 24px 100px;
+}
+
+/* subtle dot grid */
+body::before{
+  content:'';
+  position:fixed;inset:0;z-index:0;
+  background-image:radial-gradient(#cbd5e1 1px,transparent 1px);
+  background-size:28px 28px;
+  pointer-events:none;
+}
+
+.page{position:relative;z-index:1}
+
+/* ─── HEADER ─────────────────────────────────────────────── */
+.header{text-align:center;margin-bottom:44px}
+.header h1{
+  font-size:2.1rem;font-weight:900;letter-spacing:-1px;
+  background:linear-gradient(135deg,#3b82f6 0%,#8b5cf6 50%,#06b6d4 100%);
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;
+  display:inline-block;
+}
+.header p{color:#64748b;font-size:.9rem;margin-top:8px;font-weight:500}
+
+/* ─── PROGRESS BAR ───────────────────────────────────────── */
+.prog-row{
+  display:flex;align-items:center;gap:12px;
+  max-width:520px;margin:0 auto 8px;
+}
+.prog-track{flex:1;height:6px;background:#e2e8f0;border-radius:6px;overflow:hidden}
+.prog-fill{height:100%;width:0%;border-radius:6px;
+  background:linear-gradient(90deg,#3b82f6,#8b5cf6,#06b6d4);
+  transition:width .5s cubic-bezier(.4,0,.2,1)}
+.prog-label{font-size:.72rem;font-weight:700;color:#94a3b8;min-width:40px;text-align:right}
+
+/* ─── STEP LABEL ─────────────────────────────────────────── */
+.step-label{
+  text-align:center;font-size:.82rem;font-weight:600;color:#64748b;
+  min-height:20px;margin-bottom:28px;letter-spacing:.2px;
+  transition:all .3s;
+}
+
+/* ─── START BUTTON ────────────────────────────────────────── */
+.btn-wrap{text-align:center;margin-bottom:44px}
+#startBtn{
+  padding:13px 48px;
+  background:linear-gradient(135deg,#3b82f6,#8b5cf6);
+  color:#fff;border:none;border-radius:14px;
+  font-family:'Inter',sans-serif;font-size:.95rem;font-weight:700;
+  cursor:pointer;letter-spacing:.4px;
+  box-shadow:0 6px 24px rgba(99,102,241,.4);
+  transition:all .25s cubic-bezier(.4,0,.2,1);
+}
+#startBtn:hover:not(:disabled){
+  transform:translateY(-2px);
+  box-shadow:0 10px 30px rgba(99,102,241,.5);
+}
+#startBtn:disabled{opacity:.5;cursor:not-allowed;transform:none}
+
+/* ─── FLOW COLUMN ────────────────────────────────────────── */
+.flow{display:flex;flex-direction:column;align-items:center;gap:0}
+
+/* ─── NODE CARD ──────────────────────────────────────────── */
+.node{
+  width:100%;max-width:420px;
+  background:#fff;
+  border-radius:18px;
+  padding:16px 20px;
+  display:flex;align-items:center;gap:16px;
+  border:2px solid #e8edf5;
+  box-shadow:0 2px 8px rgba(15,23,42,.06),0 1px 2px rgba(15,23,42,.04);
+  transition:all .4s cubic-bezier(.4,0,.2,1);
+  position:relative;
+}
+.node-icon{
+  width:48px;height:48px;border-radius:14px;
+  display:flex;align-items:center;justify-content:center;
+  font-size:1.4rem;flex-shrink:0;
+  transition:all .4s;
+}
+.node-body{flex:1;min-width:0}
+.node-body .title{font-size:.88rem;font-weight:700;color:#0f172a;line-height:1.3}
+.node-body .sub{font-size:.74rem;color:#94a3b8;margin-top:3px;font-weight:500}
+.node .badge{
+  width:26px;height:26px;border-radius:50%;flex-shrink:0;
+  background:#f1f5f9;border:1.5px solid #e2e8f0;
+  font-size:.65rem;font-weight:800;color:#94a3b8;
+  display:flex;align-items:center;justify-content:center;
+  transition:all .35s;
+}
+
+/* ── Icon BG by category ── */
+.ic-blue   .node-icon{background:linear-gradient(135deg,#dbeafe,#bfdbfe)}
+.ic-green  .node-icon{background:linear-gradient(135deg,#dcfce7,#bbf7d0)}
+.ic-amber  .node-icon{background:linear-gradient(135deg,#fef3c7,#fde68a)}
+.ic-teal   .node-icon{background:linear-gradient(135deg,#ccfbf1,#99f6e4)}
+.ic-purple .node-icon{background:linear-gradient(135deg,#ede9fe,#ddd6fe)}
+
+/* ── PULSING (active) ── */
+.node.pulsing{
+  transform:translateX(0) scale(1.02);
+  animation:card-pulse .9s ease-in-out infinite alternate;
+}
+@keyframes card-pulse{
+  from{box-shadow:0 4px 16px rgba(0,0,0,.08)}
+  to  {box-shadow:0 10px 40px rgba(99,102,241,.3)}
+}
+
+.n-blue.pulsing  {border-color:#93c5fd;background:linear-gradient(135deg,#eff6ff,#fff)}
+.n-green.pulsing {border-color:#86efac;background:linear-gradient(135deg,#f0fdf4,#fff);animation-name:card-pulse-green}
+.n-amber.pulsing {border-color:#fcd34d;background:linear-gradient(135deg,#fffbeb,#fff);animation-name:card-pulse-amber}
+.n-teal.pulsing  {border-color:#5eead4;background:linear-gradient(135deg,#f0fdfa,#fff);animation-name:card-pulse-teal}
+.n-purple.pulsing{border-color:#c4b5fd;background:linear-gradient(135deg,#faf5ff,#fff);animation-name:card-pulse-purple}
+
+@keyframes card-pulse-green  {from{box-shadow:0 4px 16px rgba(0,0,0,.08)} to{box-shadow:0 10px 40px rgba(34,197,94,.3)}}
+@keyframes card-pulse-amber  {from{box-shadow:0 4px 16px rgba(0,0,0,.08)} to{box-shadow:0 10px 40px rgba(245,158,11,.3)}}
+@keyframes card-pulse-teal   {from{box-shadow:0 4px 16px rgba(0,0,0,.08)} to{box-shadow:0 10px 40px rgba(20,184,166,.3)}}
+@keyframes card-pulse-purple {from{box-shadow:0 4px 16px rgba(0,0,0,.08)} to{box-shadow:0 10px 40px rgba(139,92,246,.3)}}
+
+/* ── DONE ── */
+.node.done{animation:none;transform:scale(1)}
+
+.n-blue.done  {background:#eff6ff;border-color:#93c5fd;box-shadow:0 2px 12px rgba(59,130,246,.15)}
+.n-green.done {background:#f0fdf4;border-color:#86efac;box-shadow:0 2px 12px rgba(34,197,94,.15)}
+.n-amber.done {background:#fffbeb;border-color:#fcd34d;box-shadow:0 2px 12px rgba(245,158,11,.15)}
+.n-teal.done  {background:#f0fdfa;border-color:#5eead4;box-shadow:0 2px 12px rgba(20,184,166,.15)}
+.n-purple.done{background:#faf5ff;border-color:#c4b5fd;box-shadow:0 2px 12px rgba(139,92,246,.15)}
+
+.node.done .badge{background:#22c55e;border-color:#16a34a;color:#fff}
+.node.done .title{color:#0f172a}
+.node.done .sub{color:#64748b}
+
+/* ─── VERTICAL CONNECTOR ──────────────────────────────────── */
+.v-con{
+  display:flex;flex-direction:column;align-items:center;
+  position:relative;
+}
+.v-con .stick{
+  width:2px;height:0;
+  background:linear-gradient(to bottom,#c7d2fe,#a5b4fc);
+  border-radius:2px;
+  transition:height .35s cubic-bezier(.4,0,.2,1);
+}
+.v-con .tip{
+  width:9px;height:9px;border-radius:50%;
+  background:#a5b4fc;
+  opacity:0;
+  transform:scale(0);
+  transition:all .2s .33s;
+}
+.v-con.show .stick{height:38px}
+.v-con.show .tip{opacity:1;transform:scale(1)}
+
+/* ─── SUBGRAPH BOX ────────────────────────────────────────── */
+.subbox{
+  width:100%;max-width:720px;
+  border-radius:22px;
+  padding:28px 20px 20px;
+  position:relative;
+}
+.sg-scan {
+  background:linear-gradient(135deg,rgba(236,253,245,.9),rgba(240,253,250,.9));
+  border:2px dashed #6ee7b7;
+}
+.sg-store{
+  background:linear-gradient(135deg,rgba(250,245,255,.9),rgba(243,232,255,.9));
+  border:2px dashed #c084fc;
+}
+.sg-label{
+  position:absolute;top:-15px;left:50%;transform:translateX(-50%);
+  padding:4px 18px;border-radius:30px;
+  font-size:.7rem;font-weight:800;letter-spacing:1.2px;text-transform:uppercase;
+  white-space:nowrap;background:#fff;border:2px solid;
+}
+.sg-scan  .sg-label{color:#059669;border-color:#6ee7b7}
+.sg-store .sg-label{color:#7c3aed;border-color:#c084fc}
+
+/* ─── PARALLEL NODE GRID ──────────────────────────────────── */
+.p-grid{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
+.p-grid .node{
+  flex:1;min-width:155px;max-width:200px;
+  flex-direction:column;text-align:center;
+  align-items:center;padding:20px 14px 16px;
+  gap:10px;
+}
+.p-grid .node .node-icon{width:52px;height:52px;font-size:1.6rem}
+.p-grid .node .badge{
+  position:absolute;top:10px;right:10px;
+  width:22px;height:22px;font-size:.6rem;
+}
+.p-grid .node .sub{font-size:.72rem}
+
+/* ─── FAN ARROWS (SVG) ───────────────────────────────────── */
+.fan-svg{
+  display:block;width:100%;max-width:720px;
+  height:46px;overflow:visible;
+}
+.fan-line,.merge-line{
+  stroke:#a5b4fc;stroke-width:2;fill:none;
+  stroke-dasharray:300;stroke-dashoffset:300;
+  transition:stroke-dashoffset .45s cubic-bezier(.4,0,.2,1);
+}
+.fan-line.show,.merge-line.show{stroke-dashoffset:0}
+
+/* ─── FINISH GLOW ─────────────────────────────────────────── */
+#nT.done{
+  background:linear-gradient(135deg,#f0fdf4,#dcfce7)!important;
+  border-color:#4ade80!important;
+  box-shadow:0 0 0 6px rgba(74,222,128,.12),0 4px 24px rgba(34,197,94,.25)!important;
+}
+</style>
+</head>
+<body>
+<div class="page">
+
+<!-- ── HEADER ── -->
+<div class="header">
+  <h1>🛡️ Security Scan Orchestrator</h1>
+  <p>Step-by-step animated pipeline walkthrough</p>
+</div>
+
+<!-- ── PROGRESS ── -->
+<div class="prog-row">
+  <div class="prog-track"><div class="prog-fill" id="prog"></div></div>
+  <div class="prog-label" id="progTxt">0 / 14</div>
+</div>
+<div class="step-label" id="stepLabel">Press ▶ Start to begin the animated walkthrough</div>
+
+<!-- ── BUTTON ── -->
+<div class="btn-wrap">
+  <button id="startBtn" onclick="runFlow()">▶&nbsp; Start</button>
+</div>
+
+<!-- ════════════════════════════════════════════════════════ FLOW -->
+<div class="flow" id="flow">
+
+  <!-- ① A -->
+  <div class="node n-green ic-green" id="nA">
+    <div class="node-icon">🎯</div>
+    <div class="node-body">
+      <div class="title">User clicks "Start Scan"</div>
+      <div class="sub">React Dashboard</div>
+    </div>
+    <div class="badge">1</div>
+  </div>
+  <div class="v-con" id="cAB"><div class="stick"></div><div class="tip"></div></div>
+
+  <!-- ② B -->
+  <div class="node n-blue ic-blue" id="nB">
+    <div class="node-icon">✏️</div>
+    <div class="node-body">
+      <div class="title">Enter Target</div>
+      <div class="sub">IP · URL · Domain · CIDR</div>
+    </div>
+    <div class="badge">2</div>
+  </div>
+  <div class="v-con" id="cBC"><div class="stick"></div><div class="tip"></div></div>
+
+  <!-- ③ C -->
+  <div class="node n-blue ic-blue" id="nC">
+    <div class="node-icon">📡</div>
+    <div class="node-body">
+      <div class="title">POST /api/scan</div>
+      <div class="sub">React → FastAPI Backend</div>
+    </div>
+    <div class="badge">3</div>
+  </div>
+  <div class="v-con" id="cCD"><div class="stick"></div><div class="tip"></div></div>
+
+  <!-- ④ D -->
+  <div class="node n-blue ic-blue" id="nD">
+    <div class="node-icon">🗄️</div>
+    <div class="node-body">
+      <div class="title">Create Scan Record</div>
+      <div class="sub">Supabase · status = "queued"</div>
+    </div>
+    <div class="badge">4</div>
+  </div>
+  <div class="v-con" id="cDE"><div class="stick"></div><div class="tip"></div></div>
+
+  <!-- ⑤ E -->
+  <div class="node n-blue ic-blue" id="nE">
+    <div class="node-icon">📬</div>
+    <div class="node-body">
+      <div class="title">Queue Celery Task</div>
+      <div class="sub">FastAPI → background worker</div>
+    </div>
+    <div class="badge">5</div>
+  </div>
+  <div class="v-con" id="cEF"><div class="stick"></div><div class="tip"></div></div>
+
+  <!-- ⑥ F -->
+  <div class="node n-amber ic-amber" id="nF">
+    <div class="node-icon">🐳</div>
+    <div class="node-body">
+      <div class="title">Celery Worker Starts</div>
+      <div class="sub">run_full_scan task</div>
+    </div>
+    <div class="badge">6</div>
+  </div>
+  <div class="v-con" id="cFG"><div class="stick"></div><div class="tip"></div></div>
+
+  <!-- ⑦ G -->
+  <div class="node n-blue ic-blue" id="nG">
+    <div class="node-icon">🔀</div>
+    <div class="node-body">
+      <div class="title">Normalize Target</div>
+      <div class="sub">Handles IP vs URL automatically</div>
+    </div>
+    <div class="badge">7</div>
+  </div>
+
+  <!-- fan G → scanning -->
+  <svg class="fan-svg" viewBox="0 0 720 46" preserveAspectRatio="xMidYMid meet">
+    <defs>
+      <marker id="mh" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
+        <path d="M0,0 L7,3.5 L0,7 Z" fill="#a5b4fc"/>
+      </marker>
+    </defs>
+    <line class="fan-line" id="fg1" x1="360" y1="2"  x2="120" y2="44" marker-end="url(#mh)"/>
+    <line class="fan-line" id="fg2" x1="360" y1="2"  x2="360" y2="44" marker-end="url(#mh)"/>
+    <line class="fan-line" id="fg3" x1="360" y1="2"  x2="600" y2="44" marker-end="url(#mh)"/>
+  </svg>
+
+  <!-- ══ SCANNING PHASE ══ -->
+  <div class="subbox sg-scan">
+    <span class="sg-label">🔍 Parallel Scanning Phase</span>
+    <div class="p-grid">
+
+      <div class="node n-teal ic-teal" id="nH">
+        <div class="node-icon">📡</div>
+        <div class="node-body">
+          <div class="title">Nmap</div>
+          <div class="sub">Port &amp; service scan</div>
+        </div>
+        <div class="badge">8a</div>
+      </div>
+
+      <div class="node n-teal ic-teal" id="nI">
+        <div class="node-icon">⚡</div>
+        <div class="node-body">
+          <div class="title">Nuclei</div>
+          <div class="sub">Vulnerability templates</div>
+        </div>
+        <div class="badge">8b</div>
+      </div>
+
+      <div class="node n-teal ic-teal" id="nJ">
+        <div class="node-icon">🌐</div>
+        <div class="node-body">
+          <div class="title">Nikto</div>
+          <div class="sub">Web server scan</div>
+        </div>
+        <div class="badge">8c</div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- merge scanning → L -->
+  <svg class="fan-svg" viewBox="0 0 720 46" preserveAspectRatio="xMidYMid meet">
+    <line class="merge-line" id="mg1" x1="120" y1="2"  x2="360" y2="44" marker-end="url(#mh)"/>
+    <line class="merge-line" id="mg2" x1="360" y1="2"  x2="360" y2="44" marker-end="url(#mh)"/>
+    <line class="merge-line" id="mg3" x1="600" y1="2"  x2="360" y2="44" marker-end="url(#mh)"/>
+  </svg>
+
+  <!-- ⑨ L -->
+  <div class="node n-blue ic-blue" id="nL">
+    <div class="node-icon">📋</div>
+    <div class="node-body">
+      <div class="title">Parse JSON / XML Results</div>
+      <div class="sub">Per-tool output normalization</div>
+    </div>
+    <div class="badge">9</div>
+  </div>
+  <div class="v-con" id="cLM"><div class="stick"></div><div class="tip"></div></div>
+
+  <!-- ⑩ M -->
+  <div class="node n-blue ic-blue" id="nM">
+    <div class="node-icon">🔗</div>
+    <div class="node-body">
+      <div class="title">Enrich with Free APIs</div>
+      <div class="sub">NVD · ExploitDB · MITRE ATT&amp;CK</div>
+    </div>
+    <div class="badge">10</div>
+  </div>
+
+  <!-- fan M → storage -->
+  <svg class="fan-svg" viewBox="0 0 720 46" preserveAspectRatio="xMidYMid meet">
+    <line class="fan-line" id="fs1" x1="360" y1="2"  x2="120" y2="44" marker-end="url(#mh)"/>
+    <line class="fan-line" id="fs2" x1="360" y1="2"  x2="360" y2="44" marker-end="url(#mh)"/>
+    <line class="fan-line" id="fs3" x1="360" y1="2"  x2="600" y2="44" marker-end="url(#mh)"/>
+  </svg>
+
+  <!-- ══ STORAGE PHASE ══ -->
+  <div class="subbox sg-store">
+    <span class="sg-label">💾 Storage &amp; Intelligence Layer</span>
+    <div class="p-grid">
+
+      <div class="node n-purple ic-purple" id="nN">
+        <div class="node-icon">🗄️</div>
+        <div class="node-body">
+          <div class="title">Store Findings</div>
+          <div class="sub">Supabase PostgreSQL</div>
+        </div>
+        <div class="badge">11a</div>
+      </div>
+
+      <div class="node n-purple ic-purple" id="nO">
+        <div class="node-icon">🕸️</div>
+        <div class="node-body">
+          <div class="title">Attack Path Graph</div>
+          <div class="sub">Neo4j Aura Free</div>
+        </div>
+        <div class="badge">11b</div>
+      </div>
+
+      <div class="node n-purple ic-purple" id="nP">
+        <div class="node-icon">🧠</div>
+        <div class="node-body">
+          <div class="title">Vector Embeddings</div>
+          <div class="sub">Supabase pgvector · RAG</div>
+        </div>
+        <div class="badge">11c</div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- merge storage → Q -->
+  <svg class="fan-svg" viewBox="0 0 720 46" preserveAspectRatio="xMidYMid meet">
+    <line class="merge-line" id="ms1" x1="120" y1="2"  x2="360" y2="44" marker-end="url(#mh)"/>
+    <line class="merge-line" id="ms2" x1="360" y1="2"  x2="360" y2="44" marker-end="url(#mh)"/>
+    <line class="merge-line" id="ms3" x1="600" y1="2"  x2="360" y2="44" marker-end="url(#mh)"/>
+  </svg>
+
+  <!-- ⑫ Q -->
+  <div class="node n-blue ic-blue" id="nQ">
+    <div class="node-icon">✅</div>
+    <div class="node-body">
+      <div class="title">Update Scan Status</div>
+      <div class="sub">FastAPI → status = "completed"</div>
+    </div>
+    <div class="badge">12</div>
+  </div>
+  <div class="v-con" id="cQR"><div class="stick"></div><div class="tip"></div></div>
+
+  <!-- ⑬ R -->
+  <div class="node n-blue ic-blue" id="nR">
+    <div class="node-icon">🔄</div>
+    <div class="node-body">
+      <div class="title">Frontend Polls Status</div>
+      <div class="sub">GET /api/scan/{id}/status</div>
+    </div>
+    <div class="badge">13</div>
+  </div>
+  <div class="v-con" id="cRS"><div class="stick"></div><div class="tip"></div></div>
+
+  <!-- ⑭ S -->
+  <div class="node n-blue ic-blue" id="nS">
+    <div class="node-icon">📊</div>
+    <div class="node-body">
+      <div class="title">Dashboard Updates Live</div>
+      <div class="sub">React real-time refresh</div>
+    </div>
+    <div class="badge">14</div>
+  </div>
+  <div class="v-con" id="cST"><div class="stick"></div><div class="tip"></div></div>
+
+  <!-- ⑮ T — FINAL -->
+  <div class="node n-green ic-green" id="nT">
+    <div class="node-icon">🏆</div>
+    <div class="node-body">
+      <div class="title">Final Dashboard Ready</div>
+      <div class="sub">Findings Table · D3.js Attack Graph · RAG Chatbot</div>
+    </div>
+    <div class="badge">✓</div>
+  </div>
+
+</div><!-- /flow -->
+</div><!-- /page -->
+
+<script>
+const TOTAL = 14;
+
+const el   = id => document.getElementById(id);
+const delay = ms => new Promise(r => setTimeout(r, ms));
+
+function setStep(n, txt){
+  el('prog').style.width = (n / TOTAL * 100) + '%';
+  el('progTxt').textContent = n + ' / ' + TOTAL;
+  el('stepLabel').textContent = txt;
+}
+
+function activate(id){
+  const n = el(id);
+  n.classList.remove('done');
+  n.classList.add('pulsing');
+}
+function done(id){
+  const n = el(id);
+  n.classList.remove('pulsing');
+  n.classList.add('done');
+}
+function showCon(id){
+  el(id)?.classList.add('show');
+}
+function showFan(...ids){
+  ids.forEach(id => el(id)?.classList.add('show'));
+}
+
+function reset(){
+  document.querySelectorAll('.node').forEach(n => n.classList.remove('pulsing','done'));
+  document.querySelectorAll('.v-con').forEach(a => a.classList.remove('show'));
+  document.querySelectorAll('.fan-line,.merge-line').forEach(l => l.classList.remove('show'));
+  el('prog').style.width = '0%';
+  el('progTxt').textContent = '0 / ' + TOTAL;
+  el('stepLabel').textContent = 'Running pipeline…';
+}
+
+async function runFlow(){
+  const btn = el('startBtn');
+  btn.disabled = true; btn.textContent = '⏳  Running…';
+  reset();
+
+  const T  = 820;   // ms per step (active phase)
+  const TR = 350;   // connector draw time
+
+  // ① A
+  setStep(1, '① User clicks "Start Scan" on the React dashboard');
+  activate('nA'); await delay(T); done('nA');
+  showCon('cAB'); await delay(TR);
+
+  // ② B
+  setStep(2, '② User enters Target — IP, URL, domain, or CIDR range');
+  activate('nB'); await delay(T); done('nB');
+  showCon('cBC'); await delay(TR);
+
+  // ③ C
+  setStep(3, '③ React sends POST /api/scan to FastAPI backend');
+  activate('nC'); await delay(T); done('nC');
+  showCon('cCD'); await delay(TR);
+
+  // ④ D
+  setStep(4, '④ FastAPI creates a Scan Record in Supabase — status: queued');
+  activate('nD'); await delay(T); done('nD');
+  showCon('cDE'); await delay(TR);
+
+  // ⑤ E
+  setStep(5, '⑤ FastAPI queues a Celery background task');
+  activate('nE'); await delay(T); done('nE');
+  showCon('cEF'); await delay(TR);
+
+  // ⑥ F
+  setStep(6, '⑥ Celery Worker picks up and starts run_full_scan task');
+  activate('nF'); await delay(T); done('nF');
+  showCon('cFG'); await delay(TR);
+
+  // ⑦ G
+  setStep(7, '⑦ Normalize Target — intelligently detects IP vs URL format');
+  activate('nG'); await delay(T); done('nG');
+  showFan('fg1','fg2','fg3'); await delay(450);
+
+  // ⑧ Parallel scanning
+  setStep(8, '⑧ Parallel Scanning — Nmap, Nuclei & Nikto run simultaneously');
+  ['nH','nI','nJ'].forEach(activate);
+  await delay(T * 1.8);
+  ['nH','nI','nJ'].forEach(done);
+  showFan('mg1','mg2','mg3'); await delay(450);
+
+  // ⑨ L
+  setStep(9, '⑨ Parse all JSON / XML results — normalize to a common schema');
+  activate('nL'); await delay(T); done('nL');
+  showCon('cLM'); await delay(TR);
+
+  // ⑩ M
+  setStep(10, '⑩ Enrich findings via NVD, ExploitDB & MITRE ATT&CK APIs');
+  activate('nM'); await delay(T); done('nM');
+  showFan('fs1','fs2','fs3'); await delay(450);
+
+  // ⑪ Parallel storage
+  setStep(11, '⑪ Storage & Intelligence — Supabase, Neo4j & pgvector run in parallel');
+  ['nN','nO','nP'].forEach(activate);
+  await delay(T * 1.8);
+  ['nN','nO','nP'].forEach(done);
+  showFan('ms1','ms2','ms3'); await delay(450);
+
+  // ⑫ Q
+  setStep(12, '⑫ FastAPI updates scan status to "completed" in Supabase');
+  activate('nQ'); await delay(T); done('nQ');
+  showCon('cQR'); await delay(TR);
+
+  // ⑬ R
+  setStep(13, '⑬ React frontend polls GET /api/scan/{id}/status');
+  activate('nR'); await delay(T); done('nR');
+  showCon('cRS'); await delay(TR);
+
+  // ⑭ S
+  setStep(14, '⑭ Dashboard live-updates with the latest findings');
+  activate('nS'); await delay(T); done('nS');
+  showCon('cST'); await delay(TR);
+
+  // ✓ T
+  activate('nT'); await delay(T * 1.2); done('nT');
+
+  el('stepLabel').textContent = '🎉 Pipeline complete! Findings Table · Attack Graph · RAG Chatbot ready.';
+  btn.disabled = false; btn.textContent = '🔄  Replay';
+}
+</script>
+</body>
+</html>
